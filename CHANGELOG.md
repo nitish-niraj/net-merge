@@ -3,6 +3,13 @@
 What changed in each release. Each version's section becomes its GitHub release notes, so add the
 entry here before pushing a version tag.
 
+## [Unreleased]
+
+### Added
+- **Optional local dashboard (`contrib/dashboard/`)**: a localhost-only web page that shows per-adapter
+  and flow stats, lets you set speed limits and pause/resume/quit, and runs as a normal user alongside
+  the tray. See [contrib/dashboard/README.md](contrib/dashboard/README.md).
+
 ## [0.4.8] - 2026-12-27
 
 ### Changed

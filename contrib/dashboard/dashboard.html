@@ -1,0 +1,488 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>net-merge dashboard</title>
+<style>
+  /* ============================================================
+     Design tokens — editorial monochrome palette
+     ============================================================ */
+  :root{
+    --primary:#F9F9F9; --surface:#FFFFFF; --surface-2:#EEEEEE;
+    --ink:#363636; --ink-strong:#000000; --ink-100:#303030;
+    --muted:#757575; --muted-2:#868585; --faint:#B6B7B9;
+    --line:#E1E1E1; --line-2:#E8E8E8;
+    --accent:#1C00FF; --accent-ink:#FFFFFF; --accent-soft:rgba(28,0,255,.06);
+    --success-bg:#E4FFE1; --success:#14691F;
+    --error:#FF2019; --error-bg:#FFF0EF;
+    --warn:#9A5B00; --warn-bg:#FFF6E8; --warn-line:#F0D9B5;
+
+    --font:"Inter","Segoe UI",system-ui,-apple-system,sans-serif;
+    --mono:"Spline Sans Mono","Cascadia Mono",Consolas,ui-monospace,monospace;
+
+    --r-sm:2px; --r-md:4px; --r-lg:8px; --r-full:999px;
+    --shadow-card:0 1px 0 rgba(0,0,0,.02);
+    --shadow-pop:0 18px 44px rgba(0,0,0,.14);
+
+    --dur-fast:200ms; --dur-switch:400ms; --dur-short:1000ms; --dur-long:1200ms;
+    --ease:cubic-bezier(.4,0,.2,1);          /* Flutter Curves.fastOutSlowIn */
+    --ease-out:cubic-bezier(.2,0,0,1);
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  html,body{margin:0;padding:0}
+  ::selection{background:var(--accent);color:#fff}
+  body{
+    background:var(--primary); color:var(--ink);
+    font:400 14px/1.5 var(--font);
+    -webkit-font-smoothing:antialiased;
+    min-height:100vh;
+  }
+  .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+  .page{max-width:1440px;margin:0 auto;padding:24px 24px 72px;display:flex;flex-direction:column;gap:24px}
+
+  /* ---------- reveal (portfolio-style slide-up text/box entrance) ---------- */
+  @keyframes revealUp{
+    0%{opacity:0;transform:translateY(22px)}
+    100%{opacity:1;transform:translateY(0)}
+  }
+  @keyframes revealClip{
+    0%{opacity:0;transform:translateY(105%)}
+    100%{opacity:1;transform:translateY(0)}
+  }
+  .reveal{animation:revealUp var(--dur-short) var(--ease) both}
+  .d1{animation-delay:80ms}.d2{animation-delay:160ms}.d3{animation-delay:240ms}
+  .d4{animation-delay:320ms}.d5{animation-delay:400ms}
+  .clip{display:inline-block;overflow:hidden;vertical-align:bottom}
+  .clip > span{display:inline-block;animation:revealClip var(--dur-long) var(--ease) both;animation-delay:.12s}
+
+  /* ---------- header ---------- */
+  header.topbar{
+    background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);
+    padding:20px 22px;display:flex;flex-direction:column;gap:16px;
+  }
+  .top-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px}
+  .brand{display:flex;align-items:center;gap:14px;min-width:0}
+  .logo{
+    width:44px;height:44px;border-radius:var(--r-full);background:var(--ink-strong);color:#fff;
+    display:grid;place-items:center;font-weight:900;font-size:13px;letter-spacing:.08em;flex-shrink:0;
+    transition:background var(--dur-fast) var(--ease),transform var(--dur-switch) var(--ease);
+  }
+  .brand:hover .logo{background:var(--accent);transform:rotate(-6deg)}
+  h1{font-size:22px;line-height:28px;font-weight:700;margin:0;color:var(--ink-strong);letter-spacing:-.01em}
+  .url-chip{
+    font-family:var(--mono);font-size:12px;color:var(--muted);border:1px solid var(--line);
+    padding:2px 10px;border-radius:var(--r-full);background:var(--primary);
+  }
+  .brand-titles{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+  .meta{margin:4px 0 0;font-family:var(--mono);font-size:12px;color:var(--muted);line-height:1.55}
+  .meta b{color:var(--ink);font-weight:500}
+
+  .pill{
+    display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:var(--r-full);
+    font-size:12px;font-weight:700;letter-spacing:.08em;border:1px solid var(--line);
+    background:var(--primary);color:var(--muted);
+    transition:background var(--dur-switch) var(--ease),color var(--dur-switch) var(--ease),border-color var(--dur-switch) var(--ease);
+  }
+  .pill .dot{width:8px;height:8px;border-radius:50%;background:var(--faint);transition:background var(--dur-switch) var(--ease)}
+  .pill.on{background:var(--success-bg);color:var(--success);border-color:#BFE8BA}
+  .pill.on .dot{background:var(--success);animation:pulse 1.6s var(--ease) infinite}
+  .pill.idle{background:var(--warn-bg);color:var(--warn);border-color:var(--warn-line)}
+  .pill.idle .dot{background:var(--warn)}
+  .pill.off{background:var(--error-bg);color:var(--error);border-color:#F6C4C1}
+  .pill.off .dot{background:var(--error)}
+  @keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(20,105,31,.35)}50%{box-shadow:0 0 0 6px rgba(20,105,31,0)}}
+
+  /* ---------- controls ---------- */
+  .controls{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding-top:14px;border-top:1px solid var(--line-2)}
+  .control-btns{display:flex;flex-wrap:wrap;gap:8px}
+  button{
+    font-family:var(--font);font-size:13px;font-weight:600;line-height:1;
+    display:inline-flex;align-items:center;gap:7px;cursor:pointer;
+    padding:10px 18px;border-radius:var(--r-full);
+    border:1px solid var(--ink);background:transparent;color:var(--ink);
+    transition:background var(--dur-fast) var(--ease),color var(--dur-fast) var(--ease),
+               border-color var(--dur-fast) var(--ease),transform var(--dur-fast) var(--ease),opacity var(--dur-fast) var(--ease);
+  }
+  button:hover:not(:disabled){background:var(--ink);color:#fff}
+  button:active:not(:disabled){transform:translateY(1px)}
+  button:disabled{opacity:.35;cursor:not-allowed}
+  button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  button svg{width:15px;height:15px;fill:currentColor;flex-shrink:0}
+  button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+  button.primary:hover:not(:disabled){background:var(--ink-strong);border-color:var(--ink-strong)}
+  button.good{background:var(--success-bg);border-color:#BFE8BA;color:var(--success)}
+  button.good:hover:not(:disabled){background:var(--success);border-color:var(--success);color:#fff}
+  button.warn{background:var(--warn-bg);border-color:var(--warn-line);color:var(--warn)}
+  button.warn:hover:not(:disabled){background:var(--warn);border-color:var(--warn);color:#fff}
+  button.danger{background:var(--error-bg);border-color:#F6C4C1;color:var(--error)}
+  button.danger:hover:not(:disabled){background:var(--error);border-color:var(--error);color:#fff}
+  button.ghost{border-color:#CFCFCF;color:var(--ink);background:var(--surface)}
+  button.ghost:hover:not(:disabled){border-color:var(--ink);background:var(--ink);color:#fff}
+  button.small{padding:7px 13px;font-size:12px}
+
+  /* ---------- banners ---------- */
+  .banner{
+    display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;
+    padding:14px 18px;border-radius:var(--r-md);border:1px solid var(--line);background:var(--surface);
+  }
+  .banner.warn{background:var(--warn-bg);border-color:var(--warn-line);color:var(--warn)}
+  .banner.info{background:var(--surface-2);border-color:var(--line);color:var(--ink)}
+  .banner-icon{width:22px;height:22px;flex-shrink:0;fill:currentColor}
+  .banner-text{display:flex;gap:12px;align-items:flex-start;min-width:0}
+  .banner h2{margin:0 0 3px;font-size:15px;font-weight:700;color:inherit}
+  .banner p{margin:0;font-size:13px;font-weight:300;opacity:.92}
+  .banner button{font-size:12px;padding:8px 14px}
+  .banner.warn button{border-color:var(--warn);color:var(--warn);background:transparent}
+  .banner.warn button:hover:not(:disabled){background:var(--warn);color:#fff}
+
+  /* ---------- cards ---------- */
+  .card{
+    background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);
+    padding:20px;box-shadow:var(--shadow-card);
+    transition:border-color var(--dur-fast) var(--ease),box-shadow var(--dur-fast) var(--ease);
+  }
+  .card:hover{border-color:#D2D2D2}
+  .card-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:14px}
+  .k{font-size:11.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+  .hint{font-size:12px;color:var(--faint)}
+  .dim{color:var(--faint);font-size:12px}
+
+  /* ---------- deck: summary + chart ---------- */
+  .deck{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:16px;align-items:stretch}
+  .summary{display:flex;flex-direction:column;gap:12px}
+  .hero-card{display:grid;grid-template-columns:1fr 1fr;padding:0}
+  .hero-half{padding:20px 18px}
+  .hero-half.bordered{border-left:1px solid var(--line-2)}
+  .big{font-size:clamp(34px,4vw,48px);line-height:1.05;font-weight:700;color:var(--ink-strong);letter-spacing:-.02em;margin-top:6px;font-variant-numeric:tabular-nums}
+  .big small{font-size:13px;font-weight:500;color:var(--muted);margin-left:4px;letter-spacing:0}
+  .mid{font-size:25px;line-height:1.15;font-weight:600;color:var(--ink);margin-top:6px;font-variant-numeric:tabular-nums;font-family:var(--mono)}
+  .mini-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;flex:1}
+  .mini{display:flex;flex-direction:column;justify-content:space-between;gap:4px;padding:16px 18px}
+  .flash{animation:flash 700ms var(--ease)}
+  @keyframes flash{0%{background:var(--accent-soft)}100%{background:transparent}}
+
+  .chart-card{display:flex;flex-direction:column;gap:12px}
+  .chart-box{flex:1;min-height:230px;background:var(--primary);border:1px solid var(--line-2);border-radius:var(--r-md);padding:12px 8px 4px}
+  svg#chart{width:100%;height:100%;min-height:210px;display:block;overflow:visible}
+  .legend{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;font-size:12.5px}
+  .legend .item{display:inline-flex;align-items:center;gap:7px;color:var(--muted)}
+  .legend .swatch{width:14px;height:2px;border-radius:2px;display:inline-block}
+  .legend .swatch.dash{background:transparent!important;border-top:2px dashed var(--ink)}
+  .legend b{color:var(--ink);font-family:var(--mono);font-weight:500}
+  .legend .push{margin-left:auto}
+
+  /* ---------- adapter cards ---------- */
+  .adapters{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px}
+  .adapter{display:flex;flex-direction:column;justify-content:space-between;gap:14px;position:relative;overflow:hidden}
+  .adapter::before{
+    content:"";position:absolute;left:0;top:0;height:2px;width:100%;background:var(--accent);
+    transform:scaleX(0);transform-origin:left;transition:transform var(--dur-long) var(--ease);
+  }
+  .adapter:hover::before{transform:scaleX(1)}
+  .adapter.gone{opacity:.55}
+  .ad-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+  .ad-id{display:flex;align-items:flex-start;gap:12px;min-width:0}
+  .ad-icon{
+    width:42px;height:42px;border-radius:var(--r-full);border:1px solid var(--line);
+    display:grid;place-items:center;flex-shrink:0;background:var(--primary);color:var(--ink);
+    transition:background var(--dur-fast) var(--ease),color var(--dur-fast) var(--ease),border-color var(--dur-fast) var(--ease);
+  }
+  .ad-icon svg{width:20px;height:20px;fill:currentColor}
+  .adapter:hover .ad-icon{background:var(--ink-strong);color:#fff;border-color:var(--ink-strong)}
+  .adapter[data-kind="wifi"] .ad-icon{color:var(--accent);border-color:rgba(28,0,255,.25)}
+  .adapter[data-kind="phone"] .ad-icon{color:var(--warn);border-color:var(--warn-line);background:var(--warn-bg)}
+  .adapter[data-kind="wifi"]:hover .ad-icon{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .adapter[data-kind="phone"]:hover .ad-icon{background:var(--warn);color:#fff;border-color:var(--warn)}
+  .adapter[data-down="1"] .ad-icon{color:var(--error);border-color:#F6C4C1;background:var(--error-bg)}
+  .ad-name{margin:0;font-size:17px;font-weight:700;color:var(--ink-strong);display:flex;flex-wrap:wrap;align-items:baseline;gap:8px}
+  .ad-alias{font-size:12px;font-weight:400;color:var(--muted)}
+  .ad-ip{font-family:var(--mono);font-size:11.5px;color:var(--faint);margin-top:4px;word-break:break-all;line-height:1.55}
+  .ad-speed{text-align:right;flex-shrink:0}
+  .ad-speed .num{font-size:25px;font-weight:700;color:var(--ink-strong);font-variant-numeric:tabular-nums}
+  .ad-speed .unit{font-size:12px;color:var(--muted);font-weight:500}
+  .ad-speed .sub{font-family:var(--mono);font-size:11.5px;color:var(--muted);margin-top:2px}
+  .badges{display:flex;flex-wrap:wrap;gap:6px}
+  .badge{
+    font-size:11.5px;font-weight:600;padding:3px 10px;border-radius:var(--r-full);
+    border:1px solid var(--line);color:var(--muted);background:var(--primary);
+    transition:background var(--dur-switch) var(--ease),color var(--dur-switch) var(--ease),border-color var(--dur-switch) var(--ease);
+  }
+  .badge.ok{background:var(--success-bg);color:var(--success);border-color:#BFE8BA}
+  .badge.warn{background:var(--warn-bg);color:var(--warn);border-color:var(--warn-line)}
+  .badge.bad{background:var(--error-bg);color:var(--error);border-color:#F6C4C1}
+  .badge.accent{background:var(--accent-soft);color:var(--accent);border-color:rgba(28,0,255,.25)}
+  .share{height:5px;border-radius:var(--r-full);background:var(--line-2);overflow:hidden}
+  .share > div{height:100%;border-radius:var(--r-full);width:0%;background:var(--accent);transition:width 600ms var(--ease)}
+  .metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px;padding-top:12px;border-top:1px solid var(--line-2)}
+  @media(min-width:560px){.metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
+  .metric .mk{font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
+  .metric .mv{font-family:var(--mono);font-size:13px;font-weight:500;color:var(--ink);margin-top:2px;white-space:nowrap}
+  .metric .mv.err{color:var(--error)}
+  .limit-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding-top:14px;border-top:1px solid var(--line-2)}
+  .limit-input{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .limit-input label{font-size:12.5px;color:var(--muted)}
+  input[type="number"]{
+    width:112px;padding:8px 10px;font-family:var(--mono);font-size:12.5px;color:var(--ink);
+    background:var(--primary);border:1px solid var(--line);border-radius:var(--r-sm);outline:none;
+    transition:border-color var(--dur-fast) var(--ease),background var(--dur-fast) var(--ease);
+  }
+  input[type="number"]:focus{border-color:var(--accent);background:var(--surface);box-shadow:0 0 0 1px var(--accent)}
+  input[type="number"]::placeholder{color:var(--faint)}
+  .empty{text-align:center;padding:44px 24px;color:var(--muted)}
+  .empty h3{margin:8px 0 6px;font-size:18px;font-weight:700;color:var(--ink-strong)}
+  .empty p{margin:0;font-size:13.5px;font-weight:300}
+  .empty svg{width:34px;height:34px;fill:var(--faint)}
+
+  /* ---------- two-col info ---------- */
+  .two-col{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .card h2.sec{display:flex;align-items:center;gap:8px;margin:0 0 12px;font-size:11.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+  .card h2.sec svg{width:15px;height:15px;fill:var(--accent)}
+  dl.rows{margin:0}
+  dl.rows .row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line-2)}
+  dl.rows .row:last-child{border-bottom:none}
+  dl.rows dt{font-size:13.5px;color:var(--muted);flex-shrink:0}
+  dl.rows dd{margin:0;font-family:var(--mono);font-size:12.5px;color:var(--ink);text-align:right;word-break:break-word}
+  dl.rows dd.path{font-size:11.5px}
+  .note{margin:12px 0 0;padding-top:12px;border-top:1px solid var(--line-2);font-size:12px;font-weight:300;color:var(--faint);line-height:1.55}
+  .tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+
+  /* ---------- console ---------- */
+  .console-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+  pre#out{
+    margin:0;background:var(--primary);border:1px solid var(--line-2);border-radius:var(--r-md);
+    padding:14px;font-family:var(--mono);font-size:12px;line-height:1.65;color:var(--muted);
+    max-height:210px;overflow:auto;white-space:pre-wrap;word-break:break-word;
+  }
+  pre#out .cmd{color:var(--ink)}
+  pre#out .ok{color:var(--success)}
+  pre#out .err{color:var(--error)}
+
+  /* ---------- footer + wave ---------- */
+  footer{margin-top:8px;text-align:center;color:var(--faint);font-size:12px;font-family:var(--mono)}
+  .wave-wrap{overflow:hidden;height:14px;margin:4px 0 -6px;opacity:.9}
+  .wave{width:200%;height:100%;display:block;animation:waveSlide 9s linear infinite}
+  @keyframes waveSlide{0%{transform:translateX(0)}100%{transform:translateX(-50%)}}
+  .wave path{fill:none;stroke:var(--line);stroke-width:1.2}
+  .wave path.hot{stroke:var(--accent);stroke-width:1.5;opacity:.55}
+
+  /* ---------- toasts ---------- */
+  #toasts{position:fixed;right:20px;bottom:20px;display:flex;flex-direction:column;gap:8px;z-index:60;max-width:380px}
+  .toast{
+    background:var(--ink-strong);color:#fff;border-left:3px solid var(--accent);
+    padding:11px 15px;border-radius:var(--r-md);box-shadow:var(--shadow-pop);
+    font-size:12.5px;white-space:pre-wrap;word-break:break-word;
+    animation:toastIn var(--dur-switch) var(--ease-out) both;
+  }
+  .toast.ok{border-left-color:#7BE38A}
+  .toast.err{border-left-color:var(--error)}
+  .toast b{display:block;font-size:12.5px;margin-bottom:2px}
+  .toast.out{opacity:0;transform:translateY(8px);transition:opacity var(--dur-fast) var(--ease),transform var(--dur-fast) var(--ease)}
+  @keyframes toastIn{0%{opacity:0;transform:translateY(14px)}100%{opacity:1;transform:none}}
+
+  @media (max-width:1000px){
+    .deck{grid-template-columns:1fr}
+    .two-col{grid-template-columns:1fr}
+  }
+  @media (max-width:640px){
+    .page{padding:14px 12px 56px;gap:16px}
+    .hero-card{grid-template-columns:1fr}
+    .hero-half.bordered{border-left:none;border-top:1px solid var(--line-2)}
+    .big{font-size:34px}
+    .ad-head{flex-direction:column}
+    .ad-speed{text-align:left}
+    .legend .push{margin-left:0}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *,*::before,*::after{animation:none!important;transition:none!important}
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <!-- HEADER -->
+  <header class="topbar reveal">
+    <div class="top-row">
+      <div class="brand">
+        <div class="logo" aria-hidden="true">NM</div>
+        <div>
+          <div class="brand-titles">
+            <h1 class="clip"><span>net-merge dashboard</span></h1>
+            <span class="url-chip" id="urlChip">127.0.0.1:8737</span>
+          </div>
+          <p class="meta" id="meta">connecting…</p>
+        </div>
+      </div>
+      <span class="pill off" id="pill" role="status"><span class="dot"></span><span id="pillText">CONNECTING</span></span>
+    </div>
+
+    <div class="controls">
+      <div class="control-btns">
+        <button id="btnStart" class="primary" data-act="start" hidden>
+          <svg viewBox="0 0 24 24"><path d="M12 2 4 5v6c0 5.55 3.84 10.74 8 12 4.16-1.26 8-6.45 8-12V5l-8-3zm-1 15-4-4 1.41-1.41L11 14.17l6.59-6.59L19 9l-8 8z"/></svg>
+          Start (UAC)
+        </button>
+        <button id="btnResume" class="good" data-act="on">
+          <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+          Resume
+        </button>
+        <button id="btnPause" class="warn" data-act="off">
+          <svg viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+          Pause
+        </button>
+        <button id="btnRestart" data-act="restart">
+          <svg viewBox="0 0 24 24"><path d="M17.65 6.35A7.95 7.95 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
+          Restart
+        </button>
+        <button id="btnQuit" class="danger" data-act="quit">
+          <svg viewBox="0 0 24 24"><path d="M13 3h-2v10h2V3zm4.83 2.17-1.42 1.42A6.92 6.92 0 0 1 19 12a7 7 0 1 1-14 0c0-2.22 1.03-4.2 2.64-5.49L6.17 5.17A8.93 8.93 0 0 0 3 12a9 9 0 1 0 14.83-6.83z"/></svg>
+          Quit
+        </button>
+      </div>
+      <button id="btnAutostart" class="ghost" data-act="autostart">
+        <svg viewBox="0 0 24 24"><path d="M11 7 9.6 8.4l2.6 2.6H2v2h10.2l-2.6 2.6L11 17l5-5-5-5zm9 12h-8v2h8c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2h-8v2h8v14z"/></svg>
+        <span>Start at sign-in: OFF</span>
+      </button>
+    </div>
+    <div class="wave-wrap" aria-hidden="true">
+      <svg class="wave" viewBox="0 0 1600 14" preserveAspectRatio="none">
+        <path d="M0 7 Q50 0 100 7 T200 7 T300 7 T400 7 T500 7 T600 7 T700 7 T800 7 T900 7 T1000 7 T1100 7 T1200 7 T1300 7 T1400 7 T1500 7 T1600 7"/>
+        <path class="hot" d="M0 7 Q50 0 100 7 T200 7 T300 7 T400 7 T500 7 T600 7 T700 7 T800 7 T900 7 T1000 7 T1100 7 T1200 7 T1300 7 T1400 7 T1500 7 T1600 7" stroke-dasharray="160 1440"/>
+      </svg>
+    </div>
+  </header>
+
+  <!-- BANNERS -->
+  <div id="bannerTether" class="banner warn" role="region" hidden>
+    <div class="banner-text">
+      <svg class="banner-icon" viewBox="0 0 24 24"><path d="M17 1H7c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-2-2-2zm0 18H7V5h10v14z"/></svg>
+      <div>
+        <h2 id="tetherTitle">Phone USB tether active — using mobile data</h2>
+        <p id="tetherText">Traffic is load-balanced over your tethered phone.</p>
+      </div>
+    </div>
+    <button id="btnCapTether" class="small">Cap tether at 25 Mbit/s</button>
+  </div>
+
+  <div id="bannerOffline" class="banner info" role="region" hidden>
+    <div class="banner-text">
+      <svg class="banner-icon" viewBox="0 0 24 24"><path d="M13 3h-2v10h2V3zm4.83 2.17-1.42 1.42A6.92 6.92 0 0 1 19 12a7 7 0 1 1-14 0c0-2.22 1.03-4.2 2.64-5.49L6.17 5.17A8.93 8.93 0 0 0 3 12a9 9 0 1 0 14.83-6.83z"/></svg>
+      <div>
+        <h2>net-merge is not running</h2>
+        <p id="offlineText">No adapters are attached. Launch the background engine with administrator privileges to begin merging connections.</p>
+      </div>
+    </div>
+    <button id="btnBannerStart" class="primary small">Start merging (UAC)</button>
+  </div>
+
+  <main style="display:flex;flex-direction:column;gap:24px">
+
+    <!-- DECK -->
+    <section class="deck">
+      <div class="summary">
+        <article class="card hero-card reveal d2">
+          <div class="hero-half">
+            <div class="k">↓ Merged Down</div>
+            <div class="big"><span id="mDown">–</span><small>Mbps</small></div>
+            <div class="hint">through net-merge</div>
+          </div>
+          <div class="hero-half bordered">
+            <div class="k">↑ Merged Up</div>
+            <div class="big"><span id="mUp">–</span><small>Mbps</small></div>
+            <div class="hint">through net-merge</div>
+          </div>
+        </article>
+        <div class="mini-grid">
+          <article class="card mini reveal d3"><div class="k">↓ Link Down</div><div class="mid" id="lDown">–</div><div class="hint">all apps, OS counters</div></article>
+          <article class="card mini reveal d3"><div class="k">↑ Link Up</div><div class="mid" id="lUp">–</div><div class="hint">all apps, OS counters</div></article>
+          <article class="card mini reveal d3"><div class="k">Flows</div><div class="mid" id="flows">–</div><div class="hint" id="flowsHint">active / total</div></article>
+          <article class="card mini reveal d3"><div class="k">Uptime</div><div class="mid" id="uptime">–</div><div class="hint" id="uptimeHint">since started</div></article>
+        </div>
+      </div>
+
+      <article class="card chart-card reveal d3">
+        <div class="card-head">
+          <h2 class="sec" style="margin:0">
+            <svg viewBox="0 0 24 24"><path d="M3 3v18h18v-2H5V3H3zm4 10h2v5H7v-5zm4-7h2v12h-2V6zm4 4h2v8h-2v-8z"/></svg>
+            Live Throughput
+          </h2>
+          <span class="mono dim">merged ↓+↑ per adapter · last 2 min</span>
+        </div>
+        <div class="chart-box"><svg id="chart" viewBox="0 0 720 210" role="img" aria-label="2-minute rolling throughput chart"></svg></div>
+        <div class="legend" id="legend"></div>
+      </article>
+    </section>
+
+    <!-- ADAPTERS -->
+    <section aria-label="Network adapters">
+      <div id="adapters" class="adapters"></div>
+      <div id="adapterEmpty" class="card empty" hidden>
+        <svg viewBox="0 0 24 24"><path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 14H4V8h16v10zm-2-1h-6v-2h6v2zm-8-4-4 3 4 3v-2.5l1.5-.5L10 13z"/></svg>
+        <h3 id="emptyTitle">No active adapters</h3>
+        <p id="emptyText">Start net-merge to see per-adapter live stats.</p>
+      </div>
+    </section>
+
+    <!-- SETTINGS + DIAGNOSTICS -->
+    <section class="two-col">
+      <article class="card reveal d4">
+        <h2 class="sec">
+          <svg viewBox="0 0 24 24"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+          Sign-In &amp; Settings
+        </h2>
+        <dl class="rows">
+          <div class="row"><dt>Start at sign-in</dt><dd id="sAutostart">–</dd></div>
+          <div class="row"><dt>Game mode</dt><dd id="sGame">–</dd></div>
+          <div class="row"><dt>Phone cooling</dt><dd id="sCool">–</dd></div>
+          <div class="row"><dt>Saved speed limits</dt><dd id="sLimits">–</dd></div>
+          <div class="row"><dt>IPv6 handling</dt><dd id="sV6">–</dd></div>
+        </dl>
+        <p class="note">Game mode and phone cooling are switched from the tray icon's right-click menu; this page shows their current state.</p>
+      </article>
+
+      <article class="card reveal d4">
+        <h2 class="sec">
+          <svg viewBox="0 0 24 24"><path d="M22.7 19l-9.1-9.1a5.98 5.98 0 0 0-4.6-8.9 5.9 5.9 0 0 0-4.2 1.7l3.5 3.5-2.1 2.1L2.7 4.8A6 6 0 0 0 4.4.6C6.5.2 8.7.9 10.3 2.5c1.9 1.9 2.2 4.7 1.1 6.9l9.1 9.1-1.8 1.8z"/></svg>
+          Diagnostics
+        </h2>
+        <dl class="rows">
+          <div class="row"><dt>State folder</dt><dd class="path" id="pState">–</dd></div>
+          <div class="row"><dt>Executable</dt><dd class="path" id="pExe">–</dd></div>
+        </dl>
+        <div class="tools">
+          <button class="small" data-act="status">
+            <svg viewBox="0 0 24 24"><path d="M20 4H4c-1.11 0-2 .9-2 2v12c0 1.1.89 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.89-2-2-2zm0 14H4V8h16v10zm-2-1h-6v-2h6v2zm-8-3.5-3 2.5 3 2.5v-5z"/></svg>
+            Run status
+          </button>
+          <button class="small" data-act="list">
+            <svg viewBox="0 0 24 24"><path d="M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z"/></svg>
+            Run list (detected adapters)
+          </button>
+        </div>
+        <p class="note">Prefer the tray icon? Right-click net-merge-tray.exe → Send to → Desktop (create shortcut); the tray menu still has every toggle.</p>
+      </article>
+    </section>
+
+    <!-- CONSOLE -->
+    <section class="card reveal d5" aria-label="Command output console">
+      <div class="console-head">
+        <h2 class="sec" style="margin:0">
+          <svg viewBox="0 0 24 24"><path d="M20 4H4c-1.11 0-2 .9-2 2v12c0 1.1.89 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.89-2-2-2zm0 14H4V8h16v10zm-2-1h-6v-2h6v2zm-8-4-4 3 4 3v-2.5l1.5-.5L10 13z"/></svg>
+          Command Output
+        </h2>
+        <button id="btnClearLog" class="small ghost">Clear</button>
+      </div>
+      <pre id="out">Ready. Waiting for net-merge…</pre>
+    </section>
+
+    <footer>
+      Local-only dashboard · reads net-merge status once a second
+    </footer>
+  </main>
+</div>
+<div id="toasts" aria-live="polite"></div>
+<script src="/dashboard.js"></script>
+</body>
+</html>
