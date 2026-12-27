@@ -513,12 +513,25 @@ class Handler(BaseHTTPRequestHandler):
             f"[::1]:{self.server.server_port}",
         }
 
+    def _origins(self) -> set[str]:
+        port = self.server.server_port
+        return {f"http://127.0.0.1:{port}", f"http://localhost:{port}", f"http://[::1]:{port}"}
+
     def _send(self, code: int, body: bytes, ctype: str) -> None:
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("X-Frame-Options", "DENY")
+        # The page only loads its own files and calls its own /api endpoints; scripts are never inline.
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; "
+            "frame-ancestors 'none'; form-action 'none'",
+        )
         self.end_headers()
         try:
             self.wfile.write(body)
@@ -560,11 +573,12 @@ class Handler(BaseHTTPRequestHandler):
             self._send(403, b"forbidden host", "text/plain")
             return
         origin = self.headers.get("Origin")
-        if origin and not (
-            origin.startswith(f"http://127.0.0.1:{self.server.server_port}")
-            or origin.startswith(f"http://localhost:{self.server.server_port}")
-        ):
+        if origin is not None and origin not in self._origins():
             self._send(403, b"forbidden origin", "text/plain")
+            return
+        ctype = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+        if ctype != "application/json":
+            self._send(415, b"expected application/json", "text/plain")
             return
         if self.path.split("?", 1)[0] != "/api/action":
             self._send(404, b"not found", "text/plain")

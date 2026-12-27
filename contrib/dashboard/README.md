@@ -65,12 +65,17 @@ The dashboard is a companion app, not part of the elevated tray process:
 
 ## Security
 
-- Listens on `127.0.0.1` only.
+- Listens on `127.0.0.1` only; no telemetry, no CDN and no external requests.
 - Rejects requests whose `Host` header is not `127.0.0.1` / `localhost` /
   `[::1]` on the dashboard port, so a DNS-rebinding page cannot read state.
-- Rejects `POST /api/action` requests that carry a foreign `Origin` header,
-  and requires a JSON body, so other websites cannot trigger actions with a
-  simple cross-site form or `fetch`.
+- `POST /api/action` accepts only `application/json` and an exact same-origin
+  `Origin` (`http://127.0.0.1:<port>`, `http://localhost:<port>`, `http://[::1]:<port>`);
+  any foreign or `null` origin is rejected. Other websites cannot trigger
+  actions with a cross-site form, `fetch` or `<img>` request.
+- Sends a strict `Content-Security-Policy` (no inline scripts, own files
+  only), `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` and
+  `X-Content-Type-Options: nosniff`.
+- The page uses system fonts only and ships no third-party assets.
 - Runs with the logged-in user's rights; it cannot change network settings.
 
 ## Status and limitations
